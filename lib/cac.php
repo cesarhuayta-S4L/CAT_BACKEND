@@ -296,6 +296,27 @@ function obtenerTotalesDiarios($pais, $desde, $hasta) {
     return $totales;
 }
 
+// Última fecha con dato (no nulo) en REAL_MES, por país y concepto: [pais][concepto] => 'Y-m-d'
+// Solo mira los últimos 13 meses y nunca después de ayer (hay conceptos cargados por adelantado hasta fin de mes/año).
+function obtenerUltimasFechasReal($pais) {
+    $p = getFiltroPais($pais);
+    $sql = "SELECT pais, concepto, MAX(fecha) AS fecha
+            FROM datos_cac_dia
+            WHERE {$p['sql']} AND archivo = 'REAL_MES'
+              AND valor_final IS NOT NULL
+              AND fecha BETWEEN DATE_SUB(CURDATE(), INTERVAL 13 MONTH) AND DATE_SUB(CURDATE(), INTERVAL 1 DAY)
+            GROUP BY pais, concepto";
+
+    $filas = consultar($sql, $p['tipos'], $p['params']);
+    if ($filas === false) return false;
+
+    $fechas = array();
+    foreach ($filas as $f) {
+        $fechas[strtoupper(trim($f['pais']))][strtoupper(trim($f['concepto']))] = $f['fecha'];
+    }
+    return $fechas;
+}
+
 function obtenerPaisesActivos($pais, $desde, $hasta) {
     $p = getFiltroPais($pais);
     $sql = "SELECT DISTINCT pais FROM datos_cac_dia WHERE {$p['sql']} AND fecha BETWEEN ? AND ?";
