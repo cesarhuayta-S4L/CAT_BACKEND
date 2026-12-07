@@ -241,32 +241,41 @@ function obtenerLeadsDiarios($pais, $desde, $hasta) {
     return $serie;
 }
 
+// Países, archivos y rango de fechas con datos. Recorre toda la tabla, así que se hace en una sola
+// consulta y se guarda en caché unos minutos (los datos solo cambian cuando se corre una carga).
+define('FILTROS_CACHE_TTL', 15 * 60);
+
 function obtenerFiltros() {
-    $r = array();
-    
-    $paisesPermitidos = "'ARGENTINA', 'COLOMBIA', 'DOMINICANA', 'ECUADOR', 'MEXICO', 'PERU', 'USA'";
-    $r['paises'] = array();
-    
-    $filasPaises = consultar("SELECT DISTINCT pais AS v FROM datos_cac_dia WHERE valor_final > 0 AND valor_final IS NOT NULL AND pais IN ($paisesPermitidos) ORDER BY v");
-    if ($filasPaises) { 
-        foreach ($filasPaises as $f) { 
-            $r['paises'][] = $f['v']; 
-        } 
+    $cache = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'portal_ejecutivo_filtros.json';
+    if (is_file($cache) && (time() - filemtime($cache)) < FILTROS_CACHE_TTL) {
+        $r = json_decode((string)@file_get_contents($cache), true);
+        if (is_array($r)) return $r;
     }
-    
-    $columnas = array('conceptos' => 'concepto', 'archivos' => 'archivo');
-    foreach ($columnas as $clave => $col) {
-        $r[$clave] = array();
-        $filas = consultar("SELECT DISTINCT $col AS v FROM datos_cac_dia WHERE valor_final > 0 AND valor_final IS NOT NULL ORDER BY v");
-        if ($filas) { 
-            foreach ($filas as $f) { 
-                $r[$clave][] = $f['v']; 
-            } 
-        }
+
+    $paisesPermitidos = array('ARGENTINA', 'COLOMBIA', 'DOMINICANA', 'ECUADOR', 'MEXICO', 'PERU', 'USA');
+    $filas = consultar("SELECT pais, archivo, MIN(fecha) AS desde, MAX(fecha) AS hasta
+                        FROM datos_cac_dia
+                        WHERE valor_final > 0
+                        GROUP BY pais, archivo");
+
+    $r = array('paises' => array(), 'conceptos' => array(), 'archivos' => array(), 'rango' => array('desde' => null, 'hasta' => null));
+    if ($filas === false) { $r['rango'] = null; return $r; } // sin caché: se reintenta en la próxima llamada
+
+    $paises = array();
+    $archivos = array();
+    foreach ($filas as $f) {
+        if (in_array(strtoupper(trim($f['pais'])), $paisesPermitidos, true)) $paises[$f['pais']] = true;
+        $archivos[$f['archivo']] = true;
+        if ($r['rango']['desde'] === null || $f['desde'] < $r['rango']['desde']) $r['rango']['desde'] = $f['desde'];
+        if ($r['rango']['hasta'] === null || $f['hasta'] > $r['rango']['hasta']) $r['rango']['hasta'] = $f['hasta'];
     }
-    
-    $r['rango'] = consultarUna("SELECT MIN(fecha) AS desde, MAX(fecha) AS hasta FROM datos_cac_dia WHERE valor_final > 0 AND valor_final IS NOT NULL");
-    
+    $r['paises'] = array_keys($paises);
+    $r['archivos'] = array_keys($archivos);
+    sort($r['paises']);
+    sort($r['archivos']);
+
+    $tmp = $cache . '.' . getmypid() . '.tmp';
+    if (@file_put_contents($tmp, json_encode($r)) !== false) @rename($tmp, $cache);
     return $r;
 }
 

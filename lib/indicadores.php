@@ -79,8 +79,11 @@ function calcularIndicadores($t, $archivo = '', $dias = 1, $cplPorInversion = fa
                 + suma0($t, 'TERCEROS')
                 + suma0($t, 'OTROS GASTOS SAC')
                 + suma0($t, 'BOLSA MILLONARIA')
+                + suma0($t, 'BONOS ADICIONALES')
                 + $telefonoSac;
     }
+
+    $sacMasMac = $marketing + $ventas + suma0($t, 'ADICIONAL GERA');
 
     return array(
         'leads'          => $leads,
@@ -97,19 +100,19 @@ function calcularIndicadores($t, $archivo = '', $dias = 1, $cplPorInversion = fa
         'sales_cost'     => $ventas,
         'mac'            => dividir($marketing, $brutas),
         'sac'            => dividir($ventas, $brutas),
-        'cac_bruto'      => dividir($marketing + $ventas, $brutas),
-        'cac_neto'       => dividir($marketing + $ventas, $netas),
-        'sac_mas_mac'    => $marketing + $ventas
+        'cac_bruto'      => dividir($sacMasMac, $brutas),
+        'cac_neto'       => dividir($sacMasMac, $netas),
+        'sac_mas_mac'    => $sacMasMac
     );
 }
 
 function consolidarIndicadores($lista, $dias = 1) {
     if (count($lista) === 0) return calcularIndicadores(array());
-    if (count($lista) === 1) return $lista[0]; // Si es 1 país, devuelve tal cual
+    if (count($lista) === 1) return $lista[0]; 
 
     $suma = array(
         'leads' => 0, 'inversion' => 0, 'brutas' => 0, 'netas' => 0,
-        'agentes' => 0, 'marketing_cost' => 0, 'sales_cost' => 0
+        'agentes' => 0, 'marketing_cost' => 0, 'sales_cost' => 0, 'sac_mas_mac' => 0
     );
 
     foreach ($lista as $ind) {
@@ -120,6 +123,7 @@ function consolidarIndicadores($lista, $dias = 1) {
         $suma['agentes']        += (float)$ind['agentes'];
         $suma['marketing_cost'] += (float)$ind['marketing_cost'];
         $suma['sales_cost']     += (float)$ind['sales_cost'];
+        $suma['sac_mas_mac']    += (float)$ind['sac_mas_mac'];
     }
 
     $inversionUsd = $suma['inversion'] * 1000000;
@@ -139,8 +143,8 @@ function consolidarIndicadores($lista, $dias = 1) {
         'sales_cost'     => $suma['sales_cost'],
         'mac'            => dividir($suma['marketing_cost'], $suma['brutas']),
         'sac'            => dividir($suma['sales_cost'], $suma['brutas']),
-        'cac_bruto'      => dividir($suma['marketing_cost'] + $suma['sales_cost'], $suma['brutas']),
-        'cac_neto'       => dividir($suma['marketing_cost'] + $suma['sales_cost'], $suma['netas']),
-        'sac_mas_mac'    => $suma['marketing_cost'] + $suma['sales_cost']
+        'cac_bruto'      => dividir($suma['sac_mas_mac'], $suma['brutas']),
+        'cac_neto'       => dividir($suma['sac_mas_mac'], $suma['netas']),
+        'sac_mas_mac'    => $suma['sac_mas_mac']
     );
 }
