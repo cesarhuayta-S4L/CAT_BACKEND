@@ -10,6 +10,15 @@ function diasRango($desde, $hasta) {
     return $n < 1 ? 1 : $n;
 }
 
+// Para el LPA, todo mes completo cuenta 30 días (igual que el reporte en Excel)
+define('DIAS_MES_LPA', 30);
+
+// Días con los que se calcula el LPA de un rango: el mes calendario completo cuenta 30; un rango parcial, sus días reales
+function diasLpa($desde, $hasta) {
+    if (substr($desde, 8, 2) === '01' && $hasta === date('Y-m-t', strtotime($desde))) return DIAS_MES_LPA;
+    return diasRango($desde, $hasta);
+}
+
 // $dias: días del periodo; el LPA se expresa por día (leads / agentes / días). 1 = cálculo diario.
 function calcularIndicadores($t, $archivo = '', $dias = 1, $cplPorInversion = false) {
     $leads        = suma($t, 'LEADS');

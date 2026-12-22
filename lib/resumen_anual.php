@@ -47,9 +47,67 @@ function seriesResumenAnual($anio) {
     return $series;
 }
 
+// Componentes que usa cada indicador. Si a un país le falta uno por completo, el indicador no se muestra.
+function dependenciasIndicadores() {
+    return array(
+        'leads' => array('leads'), 'cpl' => array('leads', 'inversion'), 'inversion' => array('inversion'),
+        'brutas' => array('brutas'), 'netas' => array('brutas'), 'cr' => array('leads', 'brutas'),
+        'agentes' => array('agentes'), 'vpa' => array('brutas', 'agentes'), 'lpa' => array('leads', 'agentes'),
+        'marketing_cost' => array('marketing'), 'sales_cost' => array('ventas'), 'sac_mas_mac' => array('marketing', 'ventas'),
+        'mac' => array('marketing', 'brutas'), 'mac_neto' => array('marketing', 'brutas'),
+        'sac' => array('ventas', 'brutas'), 'sac_neto' => array('ventas', 'brutas'),
+        'cac_bruto' => array('marketing', 'ventas', 'brutas'), 'cac_neto' => array('marketing', 'ventas', 'brutas'),
+    );
+}
+
+// Indicadores a partir de los totales del período ya acumulados ($t) y del tiempo que cubre.
+// Todo es suma ÷ suma; el VPA y el LPA usan el promedio de agentes del período:
+//   VPA = matrículas ÷ agentes promedio ÷ meses       LPA = leads ÷ agentes promedio ÷ $dias
+function indicadoresAcumulados($t, $meses, $dias) {
+    return array(
+        'leads'          => $t['leads'],
+        'cpl'            => ($t['inversion'] === null) ? null : dividir($t['inversion'] * 1000000, $t['leads']),
+        'inversion'      => $t['inversion'],
+        'brutas'         => $t['brutas'],
+        'netas'          => $t['netas'],
+        'cr'             => dividir($t['brutas'], $t['leads']),
+        'agentes'        => $t['agentes'],
+        'vpa'            => dividir(dividir($t['brutas'], $t['agentes']), $meses),
+        'lpa'            => dividir(dividir($t['leads'], $t['agentes']), $dias),
+        'marketing_cost' => $t['marketing'],
+        'sales_cost'     => $t['ventas'],
+        'sac_mas_mac'    => $t['total'],
+        'mac'            => dividir($t['marketing'], $t['brutas']),
+        'mac_neto'       => dividir($t['marketing'], $t['netas']),
+        'sac'            => dividir($t['ventas'], $t['brutas']),
+        'sac_neto'       => dividir($t['ventas'], $t['netas']),
+        'cac_bruto'      => dividir($t['total'], $t['brutas']),
+        'cac_neto'       => dividir($t['total'], $t['netas']),
+    );
+}
+
+// Regla común del Resumen gráfico y del Histórico para datos incompletos:
+//   $sin     = países que tienen datos pero no un componente  -> el indicador queda en null
+//   $parcial = países a los que les faltan meses o el escenario -> el valor se muestra, marcado con *
+// Devuelve array(valores, sin, parcial); sin y parcial indexados por indicador.
+function aplicarAvisos($valores, $sin, $parcial, $conDatos) {
+    $avisoSin = array();
+    $avisoParcial = array();
+    foreach (dependenciasIndicadores() as $metrica => $deps) {
+        $s = array();
+        $p = array();
+        foreach ($deps as $c) {
+            if (isset($sin[$c])) $s += $sin[$c];
+            if (isset($parcial[$c])) $p += $parcial[$c];
+        }
+        if (count($s) > 0 || $conDatos === 0) $valores[$metrica] = null;
+        if (count($s) > 0) $avisoSin[$metrica] = array_keys($s);
+        if (count($p) > 0 && $conDatos > 0) $avisoParcial[$metrica] = array_keys($p);
+    }
+    return array($valores, (object)$avisoSin, (object)$avisoParcial);
+}
+
 // Una columna: acumula los meses de todos los países.
-// 'sin'     => países sin ningún dato de un componente (el indicador queda en null)
-// 'parcial' => países a los que les faltan meses, o el escenario completo (el valor se muestra con aviso)
 function calcularSerieAnual($datos, $paises, $archivo, $anio, $corte) {
     $componentes = array('leads', 'inversion', 'brutas', 'agentes', 'marketing', 'ventas');
     $meses = array();   // [mes][componente] => suma de los países
@@ -103,91 +161,49 @@ function calcularSerieAnual($datos, $paises, $archivo, $anio, $corte) {
         }
     }
 
-    // Acumulado del año
     $suma = function ($c) use ($meses) {
         $s = null;
         foreach ($meses as $m) if (isset($m[$c])) $s = ($s === null ? 0 : $s) + $m[$c];
         return $s;
     };
-    // Promedio de los indicadores mensuales (agentes, VPA y LPA)
-    $promedio = function ($valorMes) use ($meses) {
-        $s = 0;
-        $n = 0;
-        foreach ($meses as $mes => $m) {
-            $v = $valorMes($m, $mes);
-            if ($v === null) continue;
-            $s += $v;
-            $n++;
-        }
-        return $n > 0 ? $s / $n : null;
-    };
 
-    $leads = $suma('leads');
-    $inversion = $suma('inversion');
-    $brutas = $suma('brutas');
-    $netas = $suma('netas');
-    $marketing = $suma('marketing');
-    $ventas = $suma('ventas');
-    $total = $suma('total');
-
-    $valores = array(
-        'leads'          => $leads,
-        'cpl'            => ($inversion === null) ? null : dividir($inversion * 1000000, $leads),
-        'inversion'      => $inversion,
-        'brutas'         => $brutas,
-        'netas'          => $netas,
-        'cr'             => dividir($brutas, $leads),
-        'agentes'        => $promedio(function ($m) { return isset($m['agentes']) ? $m['agentes'] : null; }),
-        'vpa'            => $promedio(function ($m) {
-            return (isset($m['brutas']) && isset($m['agentes'])) ? dividir($m['brutas'], $m['agentes']) : null;
-        }),
-        'lpa'            => $promedio(function ($m, $mes) use ($anio, $corte) {
-            if (!isset($m['leads']) || !isset($m['agentes'])) return null;
-            // LPA es por día; en el mes del corte solo cuentan los días transcurridos
-            $dias = (sprintf('%04d-%02d', $anio, $mes) === substr($corte, 0, 7))
-                  ? (int)substr($corte, 8, 2) : cal_days_in_month(CAL_GREGORIAN, $mes, $anio);
-            return dividir(dividir($m['leads'], $m['agentes']), $dias);
-        }),
-        'marketing_cost' => $marketing,
-        'sales_cost'     => $ventas,
-        'sac_mas_mac'    => $total,
-        'mac'            => dividir($marketing, $brutas),
-        'mac_neto'       => dividir($marketing, $netas),
-        'sac'            => dividir($ventas, $brutas),
-        'sac_neto'       => dividir($ventas, $netas),
-        'cac_bruto'      => dividir($total, $brutas),
-        'cac_neto'       => dividir($total, $netas),
-    );
-
-    $dependencias = array(
-        'leads' => array('leads'), 'cpl' => array('leads', 'inversion'), 'inversion' => array('inversion'),
-        'brutas' => array('brutas'), 'netas' => array('brutas'), 'cr' => array('leads', 'brutas'),
-        'agentes' => array('agentes'), 'vpa' => array('brutas', 'agentes'), 'lpa' => array('leads', 'agentes'),
-        'marketing_cost' => array('marketing'), 'sales_cost' => array('ventas'), 'sac_mas_mac' => array('marketing', 'ventas'),
-        'mac' => array('marketing', 'brutas'), 'mac_neto' => array('marketing', 'brutas'),
-        'sac' => array('ventas', 'brutas'), 'sac_neto' => array('ventas', 'brutas'),
-        'cac_bruto' => array('marketing', 'ventas', 'brutas'), 'cac_neto' => array('marketing', 'ventas', 'brutas'),
-    );
-
-    $avisoSin = array();
-    $avisoParcial = array();
-    foreach ($dependencias as $metrica => $deps) {
-        $s = array();
-        $p = array();
-        foreach ($deps as $c) {
-            if (isset($sin[$c])) $s += $sin[$c];
-            if (isset($parcial[$c])) $p += $parcial[$c];
-        }
-        // Si a un país le falta un componente, el total quedaría mal: no se muestra
-        if (count($s) > 0 || $conDatos === 0) $valores[$metrica] = null;
-        if (count($s) > 0) $avisoSin[$metrica] = array_keys($s);
-        if (count($p) > 0 && $conDatos > 0) $avisoParcial[$metrica] = array_keys($p);
+    // Agentes: promedio de los meses con dato
+    $sAgentes = 0;
+    $nAgentes = 0;
+    foreach ($meses as $m) {
+        if (!isset($m['agentes'])) continue;
+        $sAgentes += $m['agentes'];
+        $nAgentes++;
     }
+
+    // Meses que cubre la columna (para el VPA): un mes completo cuenta 1; el mes del corte del Real, solo sus días transcurridos.
+    // El LPA anual se divide entre 30, igual que el reporte en Excel.
+    $mesesCubiertos = 0;
+    foreach (array_keys($meses) as $mes) {
+        if ($archivo === 'REAL_MES' && sprintf('%04d-%02d', $anio, $mes) === substr($corte, 0, 7)) {
+            $mesesCubiertos += (int)substr($corte, 8, 2) / cal_days_in_month(CAL_GREGORIAN, $mes, $anio);
+        } else {
+            $mesesCubiertos += 1;
+        }
+    }
+
+    $valores = indicadoresAcumulados(array(
+        'leads'     => $suma('leads'),
+        'inversion' => $suma('inversion'),
+        'brutas'    => $suma('brutas'),
+        'netas'     => $suma('netas'),
+        'agentes'   => $nAgentes > 0 ? $sAgentes / $nAgentes : null,
+        'marketing' => $suma('marketing'),
+        'ventas'    => $suma('ventas'),
+        'total'     => $suma('total'),
+    ), $mesesCubiertos, DIAS_MES_LPA);
+
+    list($valores, $avisoSin, $avisoParcial) = aplicarAvisos($valores, $sin, $parcial, $conDatos);
 
     return array(
         'hasta_mes' => $ultimoMes,
         'valores'   => $valores,
-        'sin'       => (object)$avisoSin,
-        'parcial'   => (object)$avisoParcial,
+        'sin'       => $avisoSin,
+        'parcial'   => $avisoParcial,
     );
 }

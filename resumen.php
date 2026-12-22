@@ -20,7 +20,7 @@ $ind_forecast = array();
 $ind_aa       = array();
 $hoy = date('Y-m-d');
 $mes_cerrado  = false;
-$dias = diasRango($desde, $hasta);
+$dias = diasLpa($desde, $hasta);
 
 foreach ($paises_activos as $p) {
     
