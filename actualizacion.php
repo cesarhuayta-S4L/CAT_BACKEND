@@ -36,6 +36,8 @@ $MAPA = array(
     'cac_bruto'      => array($mkt, $ventas, $matric),
     'cac_neto'       => array($mkt, $ventas, $matric),
     'sac_mas_mac'    => array($mkt, $ventas),
+    'tp'             => array(array('TP'), $matric),
+    'fmp'            => array(array('FMP'), $matric),
 );
 
 $fechas = obtenerUltimasFechasReal($pais);

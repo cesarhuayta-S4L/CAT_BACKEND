@@ -111,7 +111,10 @@ function calcularIndicadores($t, $archivo = '', $dias = 1, $cplPorInversion = fa
         'sac'            => dividir($ventas, $brutas),
         'cac_bruto'      => dividir($sacMasMac, $brutas),
         'cac_neto'       => dividir($sacMasMac, $netas),
-        'sac_mas_mac'    => $sacMasMac
+        'sac_mas_mac'    => $sacMasMac,
+        // TP y FMP: suma del rango entre las matrículas del rango
+        'tp'             => dividir(suma($t, 'TP'), $brutas),
+        'fmp'            => dividir(suma($t, 'FMP'), $brutas)
     );
 }
 
@@ -135,6 +138,19 @@ function consolidarIndicadores($lista, $dias = 1) {
         $suma['sac_mas_mac']    += (float)$ind['sac_mas_mac'];
     }
 
+    // TP y FMP: solo cuentan las matrículas de los países que tienen ese dato
+    $porMatricula = array();
+    foreach (array('tp', 'fmp') as $k) {
+        $monto = 0;
+        $matriculas = 0;
+        foreach ($lista as $ind) {
+            if ($ind[$k] === null) continue;
+            $monto      += $ind[$k] * $ind['brutas'];
+            $matriculas += $ind['brutas'];
+        }
+        $porMatricula[$k] = dividir($monto, $matriculas);
+    }
+
     $inversionUsd = $suma['inversion'] * 1000000;
     
     return array(
@@ -154,6 +170,8 @@ function consolidarIndicadores($lista, $dias = 1) {
         'sac'            => dividir($suma['sales_cost'], $suma['brutas']),
         'cac_bruto'      => dividir($suma['sac_mas_mac'], $suma['brutas']),
         'cac_neto'       => dividir($suma['sac_mas_mac'], $suma['netas']),
-        'sac_mas_mac'    => $suma['sac_mas_mac']
+        'sac_mas_mac'    => $suma['sac_mas_mac'],
+        'tp'             => $porMatricula['tp'],
+        'fmp'            => $porMatricula['fmp']
     );
 }

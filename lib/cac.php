@@ -103,10 +103,10 @@ function cmuCubreRango($pais, $desde, $hasta) {
 }
 
 // Totales del CMU completados con REAL_MES solo en los conceptos que el CMU no trae (hoy México:
-// leads, inversión, matrículas y agentes). Lo que el CMU sí tiene no se toca.
+// leads, inversión, matrículas y agentes; en todos los países: TP y FMP). Lo que el CMU sí tiene no se toca.
 function completarCmuConReal($cmu, $real) {
     if (!is_array($real)) return $cmu;
-    foreach (array('LEADS', 'INVERSION (MILLONES)', 'MATRICULAS', 'AGENTES INICIO TOTAL', 'AGENTES FINAL TOTAL') as $c) {
+    foreach (array('LEADS', 'INVERSION (MILLONES)', 'MATRICULAS', 'AGENTES INICIO TOTAL', 'AGENTES FINAL TOTAL', 'TP', 'FMP') as $c) {
         if (!isset($cmu[$c]) && isset($real[$c])) $cmu[$c] = $real[$c];
     }
     return $cmu;
@@ -252,7 +252,7 @@ function obtenerFiltros() {
         if (is_array($r)) return $r;
     }
 
-    $paisesPermitidos = array('ARGENTINA', 'COLOMBIA', 'DOMINICANA', 'ECUADOR', 'MEXICO', 'PERU', 'USA');
+    $paisesPermitidos = array('ARGENTINA', 'COLOMBIA', 'DIPLOMADOS', 'DOMINICANA', 'ECUADOR', 'MEXICO', 'PERU', 'USA');
     $filas = consultar("SELECT pais, archivo, MIN(fecha) AS desde, MAX(fecha) AS hasta
                         FROM datos_cac_dia
                         WHERE valor_final > 0
